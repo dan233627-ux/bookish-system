@@ -19,12 +19,10 @@ export default function AuthPage({ onAuthSuccess, onBackToLanding }: AuthPagePro
     return saved || '';
   });
   const [password, setPassword] = useState(() => {
-    const saved = localStorage.getItem('saved_password');
-    if (saved === 'admin123') {
+    if (typeof window !== 'undefined') {
       localStorage.removeItem('saved_password');
-      return '';
     }
-    return saved || '';
+    return '';
   });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -122,12 +120,13 @@ export default function AuthPage({ onAuthSuccess, onBackToLanding }: AuthPagePro
 
           void sendAccountOpenedTelegramAlert(username, email);
 
-          // Save credentials locally for auto-fill on next visit
           localStorage.setItem('saved_username', username);
-          localStorage.setItem('saved_password', password);
-
           clearInterval(messageInterval);
           setLoading(false);
+          if (!data.session) {
+            setError('Account created! Please confirm your email address, then sign in.');
+            return;
+          }
           onAuthSuccess(email, '0x742d35Cc6634C0532925a3b844Bc9e7595f42e2d');
         }
       } else {
@@ -145,9 +144,7 @@ export default function AuthPage({ onAuthSuccess, onBackToLanding }: AuthPagePro
         }
 
         if (data?.user) {
-          // Save credentials locally for auto-fill on next visit
           localStorage.setItem('saved_username', username);
-          localStorage.setItem('saved_password', password);
 
           clearInterval(messageInterval);
           setLoading(false);

@@ -308,7 +308,7 @@ export default function Profiles({
           <TrendingUp className="h-5 w-5 text-amber-400" />
           Quick Actions
         </h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <button 
             onClick={() => setActiveTab('plans')}
             className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/25 hover:border-amber-500/50 transition-all cursor-pointer text-left group"
@@ -330,14 +330,14 @@ export default function Profiles({
             <p className="text-sm font-bold text-blue-400 mb-1">Browse Plans</p>
             <p className="text-xs text-gray-400">View investment opportunities</p>
           </button>
-        </div>
           <button 
             onClick={() => { try { window.location.hash = '#customer-support'; } catch (e) {} }}
             className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/25 hover:border-emerald-500/50 transition-all cursor-pointer text-left group"
           >
             <p className="text-sm font-bold text-emerald-400 mb-1">Customer Support</p>
-            <p className="text-xs text-gray-400">Open secure support chat</p>
+            <p className="text-xs text-gray-400">Open private 1-on-1 chat</p>
           </button>
+        </div>
       </div>
     </div>
   );

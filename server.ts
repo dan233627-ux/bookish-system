@@ -2,6 +2,15 @@ import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
+import { handleAdminLogin, handleAdminLogout, handleAdminSession } from './server/adminAuth';
+import {
+  handleAdminGetMessages,
+  handleAdminListThreads,
+  handleAdminReply,
+  handleAdminUpdateThread,
+  handleAdminUserContext,
+  handleNotifyChat,
+} from './server/chatHandlers';
 
 // Load env vars
 dotenv.config();
@@ -147,41 +156,18 @@ async function startServer() {
     }
   });
 
-  // API Endpoint to notify admin on new support messages
-  app.post('/api/notify-support', async (req, res) => {
-    try {
-      const { username, topic, message, threadId, userId } = req.body || {};
-      if (!message || !topic) return res.status(400).json({ error: 'Missing required fields.' });
+  // Authenticated private chat & admin session/inbox endpoints
+  app.post('/api/admin/login', (req, res) => void handleAdminLogin(req, res));
+  app.post('/api/admin/logout', (req, res) => void handleAdminLogout(req, res));
+  app.get('/api/admin/session', (req, res) => void handleAdminSession(req, res));
 
-      const botToken = process.env.TELEGRAM_BOT_TOKEN;
-      const chatId = process.env.TELEGRAM_CHAT_ID;
+  app.get('/api/admin/chat/threads', (req, res) => void handleAdminListThreads(req, res));
+  app.get('/api/admin/chat/messages', (req, res) => void handleAdminGetMessages(req, res));
+  app.post('/api/admin/chat/reply', (req, res) => void handleAdminReply(req, res));
+  app.patch('/api/admin/chat/thread', (req, res) => void handleAdminUpdateThread(req, res));
+  app.get('/api/admin/chat/user-context', (req, res) => void handleAdminUserContext(req, res));
 
-      if (!botToken || !chatId) {
-        console.warn('[Support Notification] Telegram credentials not configured.');
-        return res.json({ success: true, message: 'Support recorded (dev). Telegram not configured.', telegramConfigured: false });
-      }
-
-      const caption = `📩 *New Support Message*\n\n*Topic:* ${topic}\n*From:* ${username || userId || 'Unknown'}\n*Thread:* ${threadId || 'N/A'}\n\n*Message:* ${message}\n\n_Time: ${new Date().toLocaleString()}_`;
-
-      const payload = { chat_id: chatId, text: caption, parse_mode: 'Markdown' };
-      const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      const body = await response.json();
-      if (!response.ok) {
-        console.error('[Support Notification] Telegram API error', body);
-        return res.status(502).json({ success: false, error: body.description || 'Telegram API error' });
-      }
-
-      return res.json({ success: true, telegramConfigured: true, telegramResponse: body });
-    } catch (err: any) {
-      console.error('[Support Notification] error', err);
-      return res.status(500).json({ error: err?.message || 'Internal error' });
-    }
-  });
+  app.post('/api/chat/notify', (req, res) => void handleNotifyChat(req, res));
 
   // Setup Vite dev server or serve production static assets
   if (process.env.NODE_ENV !== 'production') {

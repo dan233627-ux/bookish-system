@@ -1,18 +1,19 @@
 import { FormEvent, useState } from 'react';
-import { ArrowLeft, Lock, ShieldCheck, Check, Eye, EyeOff, MessageSquareText } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { adminLogin } from '../services/chatService';
 
 interface AdminLoginPageProps {
   onBack: () => void;
   onLoginSuccess: () => void;
-  adminPassword: string;
 }
 
-export default function AdminLoginPage({ onBack, onLoginSuccess, adminPassword }: AdminLoginPageProps) {
+export default function AdminLoginPage({ onBack, onLoginSuccess }: AdminLoginPageProps) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
 
@@ -21,35 +22,15 @@ export default function AdminLoginPage({ onBack, onLoginSuccess, adminPassword }
       return;
     }
 
-    if (password !== adminPassword) {
-      setError('Invalid admin password.');
-      return;
-    }
-
-    onLoginSuccess();
-  };
-
-  const handleSubmitToMessages = (event?: FormEvent) => {
-    if (event && 'preventDefault' in event) (event as FormEvent).preventDefault();
-    setError(null);
-
-    if (!password) {
-      setError('Please enter the admin password.');
-      return;
-    }
-
-    if (password !== adminPassword) {
-      setError('Invalid admin password.');
-      return;
-    }
-
-    // Request admin messages view after successful auth
+    setSubmitting(true);
     try {
-      window.location.hash = '#admin-messages';
-    } catch (e) {
-      // ignore
+      await adminLogin(password);
+      onLoginSuccess();
+    } catch (err: any) {
+      setError(err?.message || 'Invalid admin password.');
+    } finally {
+      setSubmitting(false);
     }
-    onLoginSuccess();
   };
 
   return (
@@ -65,7 +46,7 @@ export default function AdminLoginPage({ onBack, onLoginSuccess, adminPassword }
 
         <div className="space-y-5">
           <div className="space-y-2">
-            <h1 className="text-3xl font-black uppercase tracking-tight text-white">&nbsp;</h1>
+            <h1 className="text-xl font-black uppercase tracking-wider text-white">Admin Access</h1>
           </div>
 
           {error && (
@@ -97,13 +78,12 @@ export default function AdminLoginPage({ onBack, onLoginSuccess, adminPassword }
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-600 to-yellow-400 px-4 py-3 text-sm font-black uppercase tracking-wider text-[#0c0d12] hover:brightness-110 transition-all"
+              disabled={submitting}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-600 to-yellow-400 px-4 py-3 text-sm font-black uppercase tracking-wider text-[#0c0d12] hover:brightness-110 transition-all disabled:opacity-50"
             >
-              <Check className="h-4 w-4" />
-              Enter
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              {submitting ? 'Verifying...' : 'Enter'}
             </button>
-
-            {/* Open Messages Hub button removed as requested */}
           </form>
         </div>
       </div>

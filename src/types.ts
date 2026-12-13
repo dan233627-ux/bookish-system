@@ -48,3 +48,36 @@ export interface CommunityComment {
   likes: number;
   hasLiked?: boolean;
 }
+
+export type ChatThreadStatus = 'open' | 'resolved';
+export type ChatSenderRole = 'user' | 'admin';
+
+export interface ChatThread {
+  id: string;
+  user_id: string;
+  user_email: string | null;
+  status: ChatThreadStatus;
+  last_message_preview: string | null;
+  last_message_at: string;
+  last_sender: ChatSenderRole | null;
+  unread_by_user: number;
+  unread_by_admin: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  thread_id: string;
+  client_msg_id?: string | null;
+  owner_user_id: string;
+  sender_id?: string | null;
+  sender_role: ChatSenderRole;
+  topic?: string | null;
+  body: string;
+  attachment_path?: string | null;
+  attachment_url?: string | null;
+  created_at: string;
+  read_at?: string | null;
+  delivery_status?: 'sending' | 'sent' | 'failed';
+}
