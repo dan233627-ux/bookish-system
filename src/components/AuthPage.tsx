@@ -12,7 +12,7 @@ export default function AuthPage({ onAuthSuccess, onBackToLanding }: AuthPagePro
   const [activeTab, setActiveTab] = useState<'signin' | 'signup'>('signin');
   const [username, setUsername] = useState(() => {
     const saved = localStorage.getItem('saved_username');
-    if (saved && (saved.includes('scam') || saved.includes('demo') || saved.includes('univ.com'))) {
+    if (saved && (saved.includes('scam') || saved.includes('demo') || saved.includes('univ.com') || saved === 'alan.turing@gmail.com')) {
       localStorage.removeItem('saved_username');
       return '';
     }

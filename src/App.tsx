@@ -68,13 +68,17 @@ export default function App() {
   const [totalClaimedEarnings, setTotalClaimedEarnings] = useState<number>(0);
   const [showDailyOffer, setShowDailyOffer] = useState<InvestmentPlan | null>(null);
   const [mobileMoreOpen, setMobileMoreOpen] = useState<boolean>(false);
+  const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
   const [isLoadingInvestments, setIsLoadingInvestments] = useState<boolean>(false);
   const [unreadSupportCount, setUnreadSupportCount] = useState<number>(0);
   const postAuthPageRef = useRef<'dashboard' | 'customer-support'>('dashboard');
+  const isAuthReadyRef = useRef<boolean>(false);
   const isAuthenticatedRef = useRef<boolean>(false);
   const isAdminAuthenticatedRef = useRef<boolean>(false);
+  const currentPageRef = useRef(currentPage);
   isAuthenticatedRef.current = isAuthenticated;
   isAdminAuthenticatedRef.current = isAdminAuthenticated;
+  currentPageRef.current = currentPage;
 
   const calculateWithdrawalFee = (capital: number) => Number(capital.toFixed(2));
   const calculateNetWithdrawal = (gross: number) => Number(gross.toFixed(2));
@@ -91,6 +95,11 @@ export default function App() {
   useEffect(() => {
     const handleHash = () => {
       const hash = window.location.hash;
+      if (!isAuthReadyRef.current) {
+        // Wait for initializeAuth() to verify session before routing protected hashes
+        return;
+      }
+
       if (hash === '#admin') {
         setCurrentPage(isAdminAuthenticatedRef.current ? 'admin-approval' : 'admin-login');
         return;
@@ -211,42 +220,67 @@ export default function App() {
     }
   };
 
-  // Load persistent session and investments from Supabase (never auto-login into a shared account)
+  // Verify active Supabase session & user authenticity before rendering app routes
   useEffect(() => {
     const initializeAuth = async () => {
       try {
-        const adminSession = await adminCheckSession().catch(() => ({ authenticated: false }));
-        if (adminSession?.authenticated) {
-          setIsAdminAuthenticated(true);
-          if (window.location.hash === '#admin-messages') {
-            setCurrentPage('admin-messages');
-          } else if (window.location.hash === '#admin') {
-            setCurrentPage('admin-approval');
+        const hash = window.location.hash;
+        let adminAuthed = false;
+
+        try {
+          const adminSession = await adminCheckSession().catch(() => ({ authenticated: false }));
+          if (adminSession?.authenticated) {
+            adminAuthed = true;
+            setIsAdminAuthenticated(true);
+            if (hash === '#admin-messages') {
+              setCurrentPage('admin-messages');
+            } else if (hash === '#admin') {
+              setCurrentPage('admin-approval');
+            }
+          } else if (hash === '#admin' || hash === '#admin-messages') {
+            setCurrentPage('admin-login');
+          }
+        } catch {
+          if (hash === '#admin' || hash === '#admin-messages') {
+            setCurrentPage('admin-login');
           }
         }
-      } catch {
-        // ignore admin session check failure
-      }
 
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        const email = session.user.email || '';
-        setCurrentUser({ username: email, walletAddress: '0x742d35Cc6634C0532925a3b844Bc9e7595f42e2d' });
-        setIsAuthenticated(true);
-        const hash = window.location.hash;
-        if (hash !== '#admin' && hash !== '#admin-messages') {
-          setCurrentPage(hash === '#customer-support' ? 'customer-support' : 'dashboard');
+        const { data: { session } } = await supabase.auth.getSession();
+        let verifiedUser = null;
+
+        if (session) {
+          const { data: userData, error: userErr } = await supabase.auth.getUser();
+          if (!userErr && userData?.user) {
+            verifiedUser = userData.user;
+          } else {
+            // Purge stale/revoked local session
+            await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+          }
         }
-        await loadUserInvestments(session.user.id);
-        setUnreadSupportCount(await fetchMyUnreadCount().catch(() => 0));
-      } else {
-        const hash = window.location.hash;
-        if (hash === '#customer-support') {
-          postAuthPageRef.current = 'customer-support';
-          setCurrentPage('auth');
-        } else if (hash !== '#admin' && hash !== '#admin-messages') {
-          setCurrentPage('landing');
+
+        if (session && verifiedUser) {
+          const email = verifiedUser.email || '';
+          setCurrentUser({ username: email, walletAddress: '0x742d35Cc6634C0532925a3b844Bc9e7595f42e2d' });
+          setIsAuthenticated(true);
+          if (hash !== '#admin' && hash !== '#admin-messages') {
+            setCurrentPage(hash === '#customer-support' ? 'customer-support' : 'dashboard');
+          }
+          await loadUserInvestments(verifiedUser.id);
+          setUnreadSupportCount(await fetchMyUnreadCount().catch(() => 0));
+        } else {
+          setCurrentUser(null);
+          setIsAuthenticated(false);
+          if (!adminAuthed && hash !== '#admin' && hash !== '#admin-messages') {
+            if (hash === '#customer-support') {
+              postAuthPageRef.current = 'customer-support';
+            }
+            setCurrentPage('auth');
+          }
         }
+      } finally {
+        isAuthReadyRef.current = true;
+        setIsCheckingAuth(false);
       }
     };
 
@@ -269,6 +303,17 @@ export default function App() {
         setCurrentUser(null);
         setIsAuthenticated(false);
         setUnreadSupportCount(0);
+        const page = currentPageRef.current;
+        if (
+          isAuthReadyRef.current &&
+          page !== 'landing' &&
+          page !== 'auth' &&
+          page !== 'admin-login' &&
+          page !== 'admin-approval' &&
+          page !== 'admin-messages'
+        ) {
+          setCurrentPage('auth');
+        }
       }
     });
 
@@ -319,7 +364,7 @@ export default function App() {
     setCurrentUser(null);
     setIsAuthenticated(false);
     setUnreadSupportCount(0);
-    setCurrentPage('landing');
+    setCurrentPage('auth');
     setActiveInvestments([]);
     setTotalClaimedEarnings(0);
   };
@@ -748,6 +793,17 @@ export default function App() {
     }
   };
 
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen bg-[#08080a] text-gray-100 flex flex-col items-center justify-center gap-4 px-4">
+        <div className="h-10 w-10 rounded-full border-2 border-[#d4af37] border-t-transparent animate-spin" />
+        <p className="text-xs font-mono uppercase tracking-[0.25em] text-[#d4af37]">
+          Verifying session...
+        </p>
+      </div>
+    );
+  }
+
   if (currentPage === 'landing') {
     return (
       <LandingPage onAccessTerminal={handleAccessTerminal} onOpenAdmin={() => setCurrentPage('admin-login')} />
@@ -794,23 +850,23 @@ export default function App() {
     );
   }
 
-  if (currentPage === 'customer-support') {
-    if (!isAuthenticated) {
-      return (
-        <AuthPage
-          onAuthSuccess={handleAuthSuccess}
-          onBackToLanding={() => {
-            try {
-              if (window.location.hash === '#customer-support') {
-                window.history.replaceState(null, '', window.location.pathname + window.location.search);
-              }
-            } catch {}
-            setCurrentPage('landing');
-          }}
-        />
-      );
-    }
+  if (!isAuthenticated) {
+    return (
+      <AuthPage
+        onAuthSuccess={handleAuthSuccess}
+        onBackToLanding={() => {
+          try {
+            if (window.location.hash === '#customer-support') {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+          } catch {}
+          setCurrentPage('landing');
+        }}
+      />
+    );
+  }
 
+  if (currentPage === 'customer-support') {
     return (
       <PrivateChatPage
         onBack={() => {
