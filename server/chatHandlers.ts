@@ -1,6 +1,6 @@
 import { requireAdmin } from './adminAuth';
 import { readJsonBody } from './httpUtils';
-import { getSupabaseAdmin, verifySupabaseUser } from './supabaseAdmin';
+import { getSupabaseAdmin, verifySupabaseUserWithClient } from './supabaseAdmin';
 import { sendChatTelegramNotification } from './telegram';
 
 const CHAT_ATTACHMENTS_BUCKET = 'chat-attachments';
@@ -33,10 +33,11 @@ export async function handleNotifyChat(req: any, res: any) {
   }
 
   try {
-    const user = await verifySupabaseUser(req);
-    if (!user) {
+    const authCtx = await verifySupabaseUserWithClient(req);
+    if (!authCtx) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
+    const { user, client } = authCtx;
 
     const body = await readJsonBody(req);
     const threadId = typeof body?.threadId === 'string' ? body.threadId.trim() : '';
@@ -49,8 +50,7 @@ export async function handleNotifyChat(req: any, res: any) {
       return res.status(400).json({ error: 'threadId and message or attachmentPath are required.' });
     }
 
-    const admin = getSupabaseAdmin();
-    const { data: thread, error: threadError } = await admin
+    const { data: thread, error: threadError } = await client
       .from('chat_threads')
       .select('id, user_id, user_email')
       .eq('id', threadId)
@@ -63,7 +63,7 @@ export async function handleNotifyChat(req: any, res: any) {
 
     let signedAttachmentUrl: string | null = null;
     if (attachmentPath && attachmentPath.startsWith(`${user.id}/`)) {
-      const { data: signed } = await admin.storage
+      const { data: signed } = await client.storage
         .from(CHAT_ATTACHMENTS_BUCKET)
         .createSignedUrl(attachmentPath, 600);
       signedAttachmentUrl = signed?.signedUrl || null;
@@ -77,6 +77,10 @@ export async function handleNotifyChat(req: any, res: any) {
       body: messageText,
       signedAttachmentUrl,
     });
+
+    if (result.configured && !result.sent && result.error) {
+      console.error('[Chat Notify] Telegram send failed:', result.error);
+    }
 
     return res.status(200).json({
       success: true,

@@ -11,6 +11,15 @@ export function getSupabaseUrl(): string {
   );
 }
 
+export function getSupabaseAnonKey(): string {
+  return (
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    'sb_publishable_5n30Xe14Yav5OUqt_8HpvA_ZGdvMjiW'
+  );
+}
+
 export function getSupabaseAdmin(): SupabaseClient {
   if (cachedAdminClient) return cachedAdminClient;
 
@@ -31,17 +40,40 @@ export function getSupabaseAdmin(): SupabaseClient {
   return cachedAdminClient;
 }
 
-export async function verifySupabaseUser(req: any): Promise<User | null> {
+export function extractBearerToken(req: any): string | null {
   const authHeader = req.headers?.authorization || req.headers?.Authorization;
   if (!authHeader || typeof authHeader !== 'string') return null;
 
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!match) return null;
   const token = match[1].trim();
+  return token || null;
+}
+
+export async function verifySupabaseUserWithClient(
+  req: any
+): Promise<{ user: User; client: SupabaseClient } | null> {
+  const token = extractBearerToken(req);
   if (!token) return null;
 
-  const admin = getSupabaseAdmin();
-  const { data, error } = await admin.auth.getUser(token);
+  const client = createClient(getSupabaseUrl(), getSupabaseAnonKey(), {
+    global: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+
+  const { data, error } = await client.auth.getUser(token);
   if (error || !data?.user) return null;
-  return data.user;
+  return { user: data.user, client };
+}
+
+export async function verifySupabaseUser(req: any): Promise<User | null> {
+  const res = await verifySupabaseUserWithClient(req);
+  return res ? res.user : null;
 }
